@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import plugin from '../src/index.mjs';
 import { dayOf, dailySpend, wallet, allowance } from '../src/billing.mjs';
-import { loginCookie, windowsDefaultBrowser } from '../src/browser.mjs';
+import { loginCookie, resolveBrowserProxy, windowsDefaultBrowser } from '../src/browser.mjs';
 
 const model = 'gpt-6.1-sol';
 const endpoint = 'https://freegg.app/v1/responses';
@@ -127,4 +127,44 @@ test('missing statistics stay unknown, while a complete empty day shows zero', a
   assert.equal(await dailySpend(partial, day, 3), '0.0000 USD · 2 次请求 · tokens 未知');
   const otherAccount = async () => ({ items: [{ type: 1, user_id: 4, created_at: day.end, content: 'Daily allowance $9' }] });
   assert.equal((await allowance({ id: 3 }, day, otherAccount, true)).kind, 'unknown');
+});
+
+test('Magpie host direct mode passes --no-proxy-server and proxy mode forwards proxy settings', async () => {
+  const magpieGlobals = { [Symbol.for('magpie.spawnedBy')]: () => 'freegg' };
+
+  const direct = await resolveBrowserProxy('https://freegg.app/sign-in', {
+    env: { MAGPIE_HTTPS_PROXY: 'http://127.0.0.1:7897' },
+    globals: magpieGlobals,
+    probe: async () => ({ https: '', http: '', all: '', no: '' }),
+  });
+  assert.deepEqual(direct, { mode: 'direct', launchOptions: { args: ['--no-proxy-server'] } });
+
+  const proxied = await resolveBrowserProxy('https://freegg.app/sign-in', {
+    env: { MAGPIE_HTTPS_PROXY: 'http://127.0.0.1:7897' },
+    globals: magpieGlobals,
+    probe: async () => ({
+      https: 'http://user:secret@127.0.0.1:17896',
+      http: 'http://user:secret@127.0.0.1:17896',
+      all: '',
+      no: 'localhost,127.0.0.1,::1',
+    }),
+  });
+  assert.deepEqual(proxied, {
+    mode: 'proxy',
+    launchOptions: {
+      proxy: {
+        server: 'http://127.0.0.1:17896',
+        username: 'user',
+        password: 'secret',
+        bypass: 'localhost,127.0.0.1,[::1]',
+      },
+    },
+  });
+
+  const standalone = await resolveBrowserProxy('https://freegg.app/sign-in', {
+    env: {},
+    globals: {},
+    probe: async () => { throw new Error('should not probe outside Magpie'); },
+  });
+  assert.deepEqual(standalone, { mode: 'system', launchOptions: {} });
 });

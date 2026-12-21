@@ -1,6 +1,6 @@
 {
   "name": "magpie-freegg",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "FreeGG 的 Magpie 供应商插件：GPT-6.1 Sol Responses、账户余额与每日额度领取。",
   "type": "module",
   "main": "./src/index.mjs",
