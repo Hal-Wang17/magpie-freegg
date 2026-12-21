@@ -16,6 +16,8 @@ test('only the specified Responses model is exposed and an API key is verified',
   await hooks.config(config);
   assert.deepEqual(Object.keys(config.provider.freegg.models), [model]);
   assert.equal(config.provider.freegg.models[model].api.npm, '@ai-sdk/openai');
+  assert.equal(config.provider.freegg.models[model].limit.context, 1050000);
+  assert.equal(config.provider.freegg.models[model].capabilities.input.image, true);
   let list = [{ id: 'other-model' }, { id: model }];
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url, 'https://freegg.app/v1/models');

@@ -1,7 +1,7 @@
 {
-  "name": "agent2api-freegg",
-  "version": "0.1.2",
-  "description": "FreeGG GPT-6.1 Sol Responses、账户余额与每日额度",
+  "name": "magpie-freegg",
+  "version": "0.2.0",
+  "description": "FreeGG 的 Magpie 供应商插件：GPT-6.1 Sol Responses、账户余额与每日额度领取。",
   "type": "module",
   "main": "./src/index.mjs",
   "exports": "./src/index.mjs",
@@ -16,10 +16,24 @@
   "dependencies": {
     "playwright-core": "1.66.0"
   },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "opencode",
+    "opencode-plugin",
+    "provider",
+    "freegg",
+    "openai-responses",
+    "checkin"
+  ],
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/Hal-Wang17/agent2api-freegg.git"
+    "url": "git+https://github.com/Hal-Wang17/magpie-freegg.git"
+  },
+  "homepage": "https://github.com/Hal-Wang17/magpie-freegg#readme",
+  "bugs": {
+    "url": "https://github.com/Hal-Wang17/magpie-freegg/issues"
   },
   "magpie": {
     "name": "FreeGG",

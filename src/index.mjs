@@ -4,11 +4,12 @@ import { accounts, firstSession } from './account.mjs';
 import { dailySpend, dayOf, wallet } from './billing.mjs';
 import { signInBrowser } from './browser.mjs';
 
+const keyOf = auth => auth?.key ?? auth?.access ?? '';
 const keyPrompt = { type: 'password', key: 'apiKey', message: 'FreeGG 模型 API Key',
   validate: value => cleanKey(value?.trim()) ? undefined : '请填写完整的 FreeGG API Key' };
 const websiteLoginInstructions = process.platform === 'win32'
-  ? '将使用运行 Agent2API 的电脑上设置的 HTTPS 默认浏览器（Chrome、Edge 或 Chromium）打开独立登录窗口。'
-  : '将在运行 Agent2API 的电脑上打开独立的 Chrome、Edge 或 Chromium 登录窗口。';
+  ? '将使用运行 Magpie 的电脑上设置的 HTTPS 默认浏览器（Chrome、Edge 或 Chromium）打开独立登录窗口。'
+  : '将在运行 Magpie 的电脑上打开独立的 Chrome、Edge 或 Chromium 登录窗口。';
 function message(error) {
   if (error instanceof ServiceError) return error.message;
   return 'FreeGG 请求未完成，请检查网络后重试';
@@ -31,24 +32,31 @@ export default async function FreeGGPlugin(input = {}) {
     auth: {
       provider: 'freegg',
       icon: manifest.magpie.icon,
+      maxConcurrency: manifest.magpie.maxConcurrency,
+      same(a, b) {
+        const ua = a?.uid ?? a?.panel?.uid, ub = b?.uid ?? b?.panel?.uid;
+        if (ua && ub) return String(ua) === String(ub);
+        if (ua || ub) return false;
+        return undefined;
+      },
       methods: [
-        // FreeGG opens and owns the temporary window. The host only waits for the result.
-        { type: 'oauth', label: 'API Key + 网站登录（钱包和每日签到）', prompts: [keyPrompt], browserMode: 'none',
+        // FreeGG opens and owns the temporary window. Tell Magpie opened: true so the host waits without opening an empty URL.
+        { type: 'oauth', label: 'API Key + 网站登录（钱包和每日签到）', prompts: [keyPrompt],
           instructions: websiteLoginInstructions,
           async authorize(values, { signal } = {}) {
             let key, browser;
             try { key = await checkedKey(values, signal); }
             catch (e) { return { type: 'failed', error: message(e) }; }
             try { browser = await signInBrowser(signal); }
-            catch (e) { return { type: 'failed', error: e instanceof ServiceError ? e.message : '无法打开 FreeGG 登录页，请确认网关电脑可打开浏览器并访问 freegg.app' }; }
-            return { method: 'auto', instructions: '请在新打开的独立窗口登录 FreeGG，并完成网站验证。登录窗口会自动关闭。',
+            catch (e) { return { type: 'failed', error: e instanceof ServiceError ? e.message : '无法打开 FreeGG 登录页，请确认运行 Magpie 的电脑可打开浏览器并访问 freegg.app' }; }
+            return { url: '', opened: true, method: 'auto', instructions: '请在新打开的独立窗口登录 FreeGG，并完成网站验证。登录窗口会自动关闭。',
               async callback(_code, { signal: callbackSignal } = {}) {
                 const stop = callbackSignal ?? signal;
                 try {
                   let cookie;
                   try { cookie = await browser.finish(stop); } finally { await browser.close(); }
-                  const panel = await firstSession(cookie, stop);
-                  return { type: 'success', key, uid: panel.uid, name: 'FreeGG ' + panel.uid, panel };
+                  const { label, ...panel } = await firstSession(cookie, stop);
+                  return { type: 'success', access: key, refresh: '', expires: 0, key, uid: panel.uid, accountId: label, panel };
                 } catch (e) { return { type: 'failed', error: e instanceof ServiceError ? e.message : 'FreeGG 网站登录未完成，请重新打开登录窗口' }; }
               },
             };
@@ -59,7 +67,7 @@ export default async function FreeGGPlugin(input = {}) {
             catch (e) { return { type: 'failed', error: message(e) }; }
           } },
       ],
-      async loader(getAuth) { return inference((await getAuth())?.key); },
+      async loader(getAuth) { return inference(keyOf(await getAuth())); },
       async usage(getAuth, _provider, { signal } = {}) {
         try {
           const { user, day, state, read } = await store.run(getAuth, false, signal);
@@ -74,13 +82,14 @@ export default async function FreeGGPlugin(input = {}) {
           const { day, state, claimedHere } = await store.run(getAuth, true, signal);
           if (state.kind !== 'claimed') return { outcome: 'failed', message: '未确认今日额度到账，请稍后查询余额' };
           if (claimedHere && state.amount !== undefined)
-            return { outcome: 'claimed', until: day.resetsAt, credit: state.amount + ' USD', message: '今日额度已到账 ' + state.amount + ' USD' };
+            return { outcome: 'claimed', until: day.resetsAt, credit: Number(state.amount), message: '今日额度已到账 ' + state.amount + ' USD' };
           return { outcome: 'done', until: day.resetsAt, message: '本轮已签到' };
         } catch (e) { return { outcome: 'failed', message: message(e) }; }
       },
     },
     provider: { id: 'freegg', async models(_provider, { auth, signal } = {}) {
-      return auth?.key ? catalog(auth.key, signal) : { [MODEL]: MODEL_SPEC };
+      const key = keyOf(auth);
+      return key ? catalog(key, signal) : { [MODEL]: MODEL_SPEC };
     } },
   };
 }

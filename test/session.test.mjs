@@ -66,7 +66,7 @@ test('two concurrent check-ins make one refresh and one reward', async t => {
   const f = await fixture(t);
   const [a, b] = await Promise.all([f.check(), f.check()]);
   assert.equal(a.outcome, 'claimed');
-  assert.equal(a.credit, '3.75 USD');
+  assert.equal(a.credit, 3.75);
   assert.equal(a.until, today.resetsAt);
   assert.deepEqual(b, { outcome: 'done', message: '本轮已签到', until: today.resetsAt });
   assert.equal(f.state.posts, 1);
@@ -129,14 +129,14 @@ for (const firstRevoked of [false, true]) {
     const check = uid => scope.run(uid, () => hooks.auth.checkin(async () => structuredClone(accounts.get(uid).secret)));
     const [first, second] = await Promise.all([check('17'), check('29')]);
     assert.equal(second.outcome, 'claimed');
-    assert.equal(second.credit, '29 USD');
+    assert.equal(second.credit, 29);
     if (firstRevoked) {
       assert.equal(first.outcome, 'failed');
       assert.match(first.message, /重新授权/);
       assert.deepEqual(accounts.get('17').phases, ['pending', 'expired']);
     } else {
       assert.equal(first.outcome, 'claimed');
-      assert.equal(first.credit, '17 USD');
+      assert.equal(first.credit, 17);
       assert.equal(accounts.get('17').secret.panel.cookie, 'fixture-17.next');
     }
     assert.deepEqual(accounts.get('29').phases, ['pending', 'candidate', 'ready']);
@@ -213,7 +213,32 @@ test('first website login verifies the identity before returning the panel accou
   assert.equal(session.uid, '17');
   assert.equal(session.cookie, 'test-session.successor');
   assert.equal(session.phase, 'ready');
+  assert.equal(session.label, 'FreeGG #17');
   assert.equal(f.state.gets, 1);
+});
+
+test('Magpie account deduplication and lock hook preserve website session state', async t => {
+  const f = await fixture(t);
+  let locked = 0;
+  const hooks = await plugin({ client: { auth: {
+    async lock({ path }, fn) {
+      assert.equal(path.id, 'freegg');
+      locked++;
+      return fn(structuredClone(f.state.auth));
+    },
+    async set({ path, body }) {
+      assert.equal(path.id, 'freegg');
+      f.state.auth = structuredClone(body);
+    },
+  } } });
+  assert.equal(hooks.auth.same({ uid: '17' }, { panel: { uid: '17' } }), true);
+  assert.equal(hooks.auth.same({ uid: '17' }, { uid: '29' }), false);
+  assert.equal(hooks.auth.same({ uid: '17' }, { type: 'api', key: 'only-key' }), false);
+  assert.equal(hooks.auth.same({ type: 'api', key: 'a' }, { type: 'api', key: 'b' }), undefined);
+  const res = await hooks.auth.checkin(async () => structuredClone(f.state.auth));
+  assert.equal(res.outcome, 'claimed');
+  assert.equal(res.credit, 3.75);
+  assert.equal(locked, 1);
 });
 
 test('explicit revocation requests a new website login without dropping model credentials', async t => {

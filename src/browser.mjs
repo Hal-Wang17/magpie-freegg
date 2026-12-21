@@ -48,7 +48,7 @@ export async function signInBrowser(signal) {
       signal?.throwIfAborted();
       try { browser = await chromium.launch({ channel, headless: false, timeout: 12000 }); break; } catch {}
     }
-    if (!browser) throw new ServiceError('请在运行 Agent2API 的电脑上安装 Chrome、Edge 或 Chromium，再打开 FreeGG 网站登录');
+    if (!browser) throw new ServiceError('请在运行 Magpie 的电脑上安装 Chrome、Edge 或 Chromium，再打开 FreeGG 网站登录');
   }
   const close = () => browser.close().catch(() => {});
   const abort = () => { void close(); };

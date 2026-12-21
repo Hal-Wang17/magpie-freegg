@@ -1,7 +1,26 @@
 export const SITE = 'https://freegg.app';
 export const API = SITE + '/v1';
 export const MODEL = 'gpt-6.1-sol';
-export const MODEL_SPEC = { id: MODEL, name: 'GPT-6.1 Sol', api: { id: MODEL, url: API, npm: '@ai-sdk/openai' } };
+export const MODEL_SPEC = {
+  id: MODEL,
+  name: 'GPT-6.1 Sol',
+  api: { id: MODEL, url: API, npm: '@ai-sdk/openai' },
+  limit: { context: 1050000, output: 128000 },
+  reasoning: true,
+  capabilities: {
+    reasoning: true,
+    temperature: false,
+    attachment: true,
+    toolcall: true,
+    input: { text: true, image: true, audio: false, video: false, pdf: false },
+    output: { text: true, image: false, audio: false, video: false, pdf: false },
+  },
+  variants: {
+    low: { reasoningEffort: 'low' },
+    medium: { reasoningEffort: 'medium' },
+    high: { reasoningEffort: 'high' },
+  },
+};
 export const QUOTA_PER_USD = 500000;
 export class ServiceError extends Error {
   constructor(message, status = 0, code = '') { super(message); this.status = status; this.code = code; }

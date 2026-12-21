@@ -66,22 +66,24 @@ export async function panelGet(session, path, signal) {
 
 export async function firstSession(cookie, signal) {
   const candidate = await exchange({ cookie }, signal);
-  await panelGet(candidate, '/api/user/self', signal);
-  return { ...candidate, phase: 'ready' };
+  const user = await panelGet(candidate, '/api/user/self', signal);
+  const label = [user.display_name, user.username, user.email]
+    .find(v => typeof v === 'string' && v.trim() && !/^[0-9]+$/.test(v.trim()))?.trim() || ('FreeGG #' + candidate.uid);
+  return { ...candidate, phase: 'ready', label };
 }
 
-// getAuth re-reads the host account. The host uses compare-and-swap for
-// client.auth.set, so competing processes cannot both commit the intent.
+// getAuth re-reads the host account. When Magpie provides client.auth.lock,
+// rotation runs under the host's cross-process account lock as well.
 export function accounts(client) {
   const queues = new Map();
   async function run(getAuth, claim, signal) {
     const before = await getAuth();
-    if (!before?.panel || before.agent2apiAuthRemoved) throw new ServiceError('请使用「API Key + 网站登录」启用钱包和每日额度');
+    if (!before?.panel) throw new ServiceError('请使用「API Key + 网站登录」启用钱包和每日额度');
     const uid = before.panel.uid;
     const prior = queues.get(uid) ?? Promise.resolve();
-    const task = prior.catch(() => {}).then(async () => {
-      let auth = await getAuth();
-      if (!auth?.panel || auth.agent2apiAuthRemoved || auth.panel.uid !== uid) throw new ServiceError('FreeGG 账号已更改');
+    const execute = async readCurrent => {
+      let auth = await readCurrent();
+      if (!auth?.panel || auth.panel.uid !== uid) throw new ServiceError('FreeGG 账号已更改');
       let session = auth.panel;
       let rotated = false;
       async function save(next) {
@@ -141,6 +143,17 @@ export function accounts(client) {
       }
       if (dayOf(Date.now()).start !== day.start) throw new ServiceError('北京时间已跨日，请重新查询当天记录');
       return { user, read, day, state, claimedHere };
+    };
+    const task = prior.catch(() => {}).then(async () => {
+      if (typeof client?.auth?.lock === 'function') {
+        let locked = false;
+        const result = await client.auth.lock({ path: { id: 'freegg' } }, async stored => {
+          locked = true;
+          return execute(async () => stored ?? await getAuth());
+        });
+        if (locked) return result;
+      }
+      return execute(getAuth);
     });
     queues.set(uid, task);
     try { return await task; } finally { if (queues.get(uid) === task) queues.delete(uid); }
