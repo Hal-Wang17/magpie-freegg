@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import plugin from '../src/index.mjs';
 import { dayOf, dailySpend, wallet, allowance } from '../src/billing.mjs';
-import { loginCookie, resolveBrowserProxy, windowsDefaultBrowser } from '../src/browser.mjs';
+import { findWindowsChrome, loginCookie, resolveBrowserProxy, windowsDefaultBrowser } from '../src/browser.mjs';
 
 const model = 'gpt-6.1-sol';
 const endpoint = 'https://freegg.app/v1/responses';
@@ -73,6 +73,11 @@ test('browser handoff recognizes host-only and domain cookies from the official 
   assert.equal(loginCookie([{ ...cookie, domain: 'xfreegg.app' }]), undefined);
   assert.equal(loginCookie([{ ...cookie, secure: false }]), undefined);
   assert.equal(loginCookie([cookie, cookie]), undefined);
+});
+
+test('Windows login prefers installed Chrome executable', () => {
+  const expected = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+  assert.equal(findWindowsChrome({ PROGRAMFILES: 'C:\\Program Files' }, p => p === expected), expected);
 });
 
 test('Windows login uses the associated browser executable and discards profile flags', async () => {

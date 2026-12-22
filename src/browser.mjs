@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { win32 } from 'node:path';
 import { promisify } from 'node:util';
 import { SITE, ServiceError, timeout } from './api.mjs';
@@ -124,6 +125,18 @@ async function queryRegistry(...args) {
   return stdout;
 }
 
+export function findWindowsChrome(env = process.env, checkExists = existsSync) {
+  const pf = env.PROGRAMFILES || env.ProgramFiles || 'C:\\Program Files';
+  const pf86 = env['PROGRAMFILES(X86)'] || env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+  const local = env.LOCALAPPDATA || '';
+  const candidates = [
+    win32.join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    win32.join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+    ...(local ? [win32.join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
+  ];
+  return candidates.find(candidate => candidate && checkExists(candidate));
+}
+
 export async function windowsDefaultBrowser(query = queryRegistry) {
   const choice = await query(httpsChoice, '/v', 'ProgId');
   const progId = /^\s*ProgId[ \t]+REG_SZ[ \t]+([a-z0-9_.-]+)[ \t]*$/im.exec(choice)?.[1];
@@ -152,9 +165,9 @@ export async function signInBrowser(signal) {
   ]);
   let browser;
   if (process.platform === 'win32') {
-    const executablePath = await windowsDefaultBrowser().catch(() => undefined);
+    const executablePath = findWindowsChrome() || await windowsDefaultBrowser().catch(() => undefined);
     signal?.throwIfAborted();
-    if (!executablePath) throw new ServiceError('FreeGG 网站登录需要将 Chrome、Edge 或 Chromium 设为 Windows 的 HTTPS 默认浏览器');
+    if (!executablePath) throw new ServiceError('FreeGG 网站登录需要安装 Chrome，或将 Chrome、Edge 或 Chromium 设为 Windows 的 HTTPS 默认浏览器');
     browser = await chromium.launch({
       executablePath,
       headless: false,
@@ -163,7 +176,7 @@ export async function signInBrowser(signal) {
       ...resolvedProxy.launchOptions,
     });
   } else {
-    for (const channel of ['msedge', 'chrome', 'chromium']) {
+    for (const channel of ['chrome', 'msedge', 'chromium']) {
       signal?.throwIfAborted();
       try {
         browser = await chromium.launch({
